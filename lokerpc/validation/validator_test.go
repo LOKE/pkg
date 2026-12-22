@@ -127,6 +127,24 @@ func assertInvalid[Req any](t *testing.T, v *Validator, req Req, want string) {
 	}
 }
 
+func TestValidationError_ExposesFailedFields(t *testing.T) {
+	t.Parallel()
+
+	type req struct {
+		To string `json:"to" validate:"email"`
+	}
+
+	method := WithVoidValidator(newTestValidator(t), func(context.Context, req) error { return nil })
+
+	verrs, ok := errors.AsType[validator.ValidationErrors](method(context.Background(), req{To: "not-an-email"}))
+	if !ok || len(verrs) != 1 {
+		t.Fatalf("expected one wrapped validation error, got %v", verrs)
+	}
+	if verrs[0].Field() != "to" || verrs[0].Tag() != "email" {
+		t.Fatalf("expected to/email to fail, got %s/%s", verrs[0].Field(), verrs[0].Tag())
+	}
+}
+
 func TestValidationError_ExtraTranslations(t *testing.T) {
 	t.Parallel()
 

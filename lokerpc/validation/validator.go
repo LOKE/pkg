@@ -137,7 +137,7 @@ func (v *Validator) translateError(err error) error {
 		}
 		b.WriteString(msg)
 	}
-	return errors.NewPublicError("invalid_argument", b.String())
+	return errors.WrapWithPublicMessage(err, "invalid_argument", b.String())
 }
 
 func WithValidator[Req any, Res any](v *Validator, method lokerpc.StandardMethod[Req, Res]) lokerpc.StandardMethod[Req, Res] {
