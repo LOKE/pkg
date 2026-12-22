@@ -180,3 +180,62 @@ func TestValidationError_AliasAndDecimal(t *testing.T) {
 	assertInvalid(t, v, req{Amount: -1, Rate: decimal.NewFromInt(-1)},
 		"amount must be 0 or greater, rate must be 0 or greater")
 }
+
+func TestValidation_DecimalBounds(t *testing.T) {
+	t.Parallel()
+
+	type gteReq struct {
+		Value decimal.Decimal `json:"value" validate:"gte=1"`
+	}
+	type gtReq struct {
+		Value decimal.Decimal `json:"value" validate:"gt=1"`
+	}
+	type lteReq struct {
+		Value decimal.Decimal `json:"value" validate:"lte=0.1"`
+	}
+
+	v := newTestValidator(t)
+	gte := func(d decimal.Decimal) any { return gteReq{d} }
+	gt := func(d decimal.Decimal) any { return gtReq{d} }
+	lte := func(d decimal.Decimal) any { return lteReq{d} }
+
+	tests := []struct {
+		name  string
+		req   func(decimal.Decimal) any
+		value decimal.Decimal
+		valid bool
+	}{
+		{"gte just below", gte, decimal.RequireFromString("0.99999999999999999"), false},
+		{"gte equal", gte, decimal.New(1, 0), true},
+		{"gte just above", gte, decimal.RequireFromString("1.00000000000000001"), true},
+		{"gt equal", gt, decimal.RequireFromString("1.00"), false},
+		{"gt just above", gt, decimal.RequireFromString("1.00000000000000001"), true},
+		{"gt above by about one float step", gt, decimal.RequireFromString("1.0000000000000002"), true},
+		{"lte just below", lte, decimal.RequireFromString("0.09999999999999999999"), true},
+		{"lte equal", lte, decimal.RequireFromString("0.1"), true},
+		{"lte just above", lte, decimal.RequireFromString("0.10000000000000000001"), false},
+		{"huge exponent", gte, decimal.New(1, 1_000_000_000), false},
+		{"tiny exponent", lte, decimal.New(1, -1_000_000_000), false},
+		{"overflows float64", gte, decimal.New(1000, 308), true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := WithValidator(v, func(context.Context, any) (testRes, error) {
+				return testRes{OK: true}, nil
+			})(context.Background(), tt.req(tt.value))
+			if (err == nil) != tt.valid {
+				t.Errorf("WithValidator: valid = %v, want %v (err: %v)", err == nil, tt.valid, err)
+			}
+
+			err = WithVoidValidator(v, func(context.Context, any) error {
+				return nil
+			})(context.Background(), tt.req(tt.value))
+			if (err == nil) != tt.valid {
+				t.Errorf("WithVoidValidator: valid = %v, want %v (err: %v)", err == nil, tt.valid, err)
+			}
+		})
+	}
+}
