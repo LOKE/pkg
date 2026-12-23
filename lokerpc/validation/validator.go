@@ -17,15 +17,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// extraTranslations are the messages for tags that the validator library's
-// English translations are missing.
-var extraTranslations = map[string]string{
-	"http_url":         "{0} must be a valid URL",
-	"iso3166_1_alpha2": "{0} must be a valid two-letter country code",
-	"timezone":         "{0} must be a valid time zone",
-	"uuid_rfc4122":     "{0} must be a valid UUID",
-}
-
 // maxDecimalExponent is the largest exponent, in either direction, that is
 // converted for validation. It covers the range of a float64.
 const maxDecimalExponent = 308
@@ -88,20 +79,6 @@ func NewValidator() (*Validator, error) {
 	}
 	if err := en_translations.RegisterDefaultTranslations(validate, trans); err != nil {
 		return nil, fmt.Errorf("failed to register validator translations: %w", err)
-	}
-	for tag, message := range extraTranslations {
-		if err := validate.RegisterTranslation(tag, trans,
-			func(t ut.Translator) error { return t.Add(tag, message, true) },
-			func(t ut.Translator, fe validator.FieldError) string {
-				msg, err := t.T(tag, fe.Field())
-				if err != nil {
-					return fe.Error()
-				}
-				return msg
-			},
-		); err != nil {
-			return nil, fmt.Errorf("failed to register %s translation: %w", tag, err)
-		}
 	}
 
 	return &Validator{

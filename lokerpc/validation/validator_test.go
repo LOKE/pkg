@@ -145,19 +145,14 @@ func TestValidationError_ExposesFailedFields(t *testing.T) {
 	}
 }
 
-func TestValidationError_ExtraTranslations(t *testing.T) {
+func TestValidationError_DefaultMessageWithoutTranslation(t *testing.T) {
 	t.Parallel()
 
 	type req struct {
-		Link     string `json:"link" validate:"http_url"`
-		Country  string `json:"country" validate:"iso3166_1_alpha2"`
-		Timezone string `json:"timezone" validate:"timezone"`
-		ID       string `json:"id" validate:"uuid_rfc4122"`
+		ID string `json:"id" validate:"uuid_rfc4122"`
 	}
 
-	assertInvalid(t, newTestValidator(t), req{"x", "x", "x", "x"},
-		"link must be a valid URL, country must be a valid two-letter country code, "+
-			"timezone must be a valid time zone, id must be a valid UUID")
+	assertInvalid(t, newTestValidator(t), req{ID: "x"}, "id is invalid")
 }
 
 func TestValidationError_UntranslatedTag(t *testing.T) {
