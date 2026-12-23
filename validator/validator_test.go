@@ -1,4 +1,4 @@
-package validation
+package validator
 
 import (
 	"context"
@@ -214,5 +214,26 @@ func TestValidation_DecimalRoundsOntoBound(t *testing.T) {
 		if err := method(context.Background(), req{decimal.RequireFromString(value)}); (err == nil) != valid {
 			t.Errorf("value %s: valid = %v, want %v (err: %v)", value, err == nil, valid, err)
 		}
+	}
+}
+
+func TestStruct(t *testing.T) {
+	t.Parallel()
+
+	v := newTestValidator(t)
+
+	if err := v.Struct(testReq{OrganizationUID: "org-1"}); err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+
+	err := v.Struct(&testReq{})
+	if err == nil || err.Error() != "organizationUid is a required field" {
+		t.Fatalf("expected a required field error, got %v", err)
+	}
+	if !errors.IsPublic(err) || errors.ErrorCode(err) != "invalid_argument" {
+		t.Fatalf("expected public invalid_argument error, got %#v", err)
+	}
+	if verrs, ok := errors.AsType[validator.ValidationErrors](err); !ok || len(verrs) != 1 {
+		t.Fatalf("expected one wrapped validation error, got %v", verrs)
 	}
 }
