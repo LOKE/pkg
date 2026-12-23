@@ -107,10 +107,9 @@ func (v *Validator) translateError(err error) error {
 			b.WriteString(", ")
 		}
 		msg := verr.Translate(v.translator)
+		// should a translation not be found fall back to saying the field is invalid
 		if msg == verr.Error() {
-			// Tags without a translation fall back to the raw error, which
-			// includes Go type names.
-			msg = verr.Field() + " is invalid"
+			msg = fmt.Sprintf("%s is invalid (%s)", verr.Field(), verr.Tag())
 		}
 		b.WriteString(msg)
 	}

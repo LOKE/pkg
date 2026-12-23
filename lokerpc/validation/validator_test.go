@@ -152,7 +152,7 @@ func TestValidationError_DefaultMessageWithoutTranslation(t *testing.T) {
 		ID string `json:"id" validate:"uuid_rfc4122"`
 	}
 
-	assertInvalid(t, newTestValidator(t), req{ID: "x"}, "id is invalid")
+	assertInvalid(t, newTestValidator(t), req{ID: "x"}, "id is invalid (uuid_rfc4122)")
 }
 
 func TestValidationError_UntranslatedTag(t *testing.T) {
@@ -163,7 +163,7 @@ func TestValidationError_UntranslatedTag(t *testing.T) {
 		sl.ReportError("", "other", "Other", "untranslated", "")
 	}, testReq{})
 
-	assertInvalid(t, v, testReq{}, "organizationUid is a required field, other is invalid")
+	assertInvalid(t, v, testReq{}, "organizationUid is a required field, other is invalid (untranslated)")
 }
 
 func TestValidationError_FieldNamesAndNestedStructs(t *testing.T) {
