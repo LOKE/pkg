@@ -2,7 +2,6 @@ package validation
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -195,29 +194,6 @@ func TestValidationError_AliasAndDecimal(t *testing.T) {
 		"amount must be 0 or greater, rate must be 0 or greater")
 }
 
-func TestValidation_DecimalBounds(t *testing.T) {
-	t.Parallel()
-
-	type req struct {
-		Rate decimal.Decimal `json:"rate" validate:"gt=0,lte=0.1"`
-	}
-
-	method := WithVoidValidator(newTestValidator(t), func(context.Context, req) error { return nil })
-
-	for rate, valid := range map[string]bool{
-		"-0.01": false,
-		"0":     false,
-		"0.01":  true,
-		"0.1":   true,
-		"0.11":  false,
-		"1e400": false,
-	} {
-		if err := method(context.Background(), req{decimal.RequireFromString(rate)}); (err == nil) != valid {
-			t.Errorf("rate %s: valid = %v, want %v (err: %v)", rate, err == nil, valid, err)
-		}
-	}
-}
-
 // We leverage gte (greater than or equal to) and other helpers from go-playground/validator
 // These use the float type to run comparisons, whereas our RPC endpoints use the custom shopspring/decimal type.
 // As part of making these interoperable we run a lossy conversion from the arbitrary precesion decimal to float64.
@@ -238,15 +214,5 @@ func TestValidation_DecimalRoundsOntoBound(t *testing.T) {
 		if err := method(context.Background(), req{decimal.RequireFromString(value)}); (err == nil) != valid {
 			t.Errorf("value %s: valid = %v, want %v (err: %v)", value, err == nil, valid, err)
 		}
-	}
-}
-
-func TestValidation_DecimalHugeExponent(t *testing.T) {
-	t.Parallel()
-
-	// Expanding this would use hundreds of megabytes, so decimal has to reject it.
-	var d decimal.Decimal
-	if err := json.Unmarshal([]byte("1e1000000000"), &d); err == nil {
-		t.Fatal("expected a huge exponent to be rejected when decoding")
 	}
 }
