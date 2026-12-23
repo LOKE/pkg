@@ -12,7 +12,7 @@ require (
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/jsontypedef/json-typedef-go v0.0.0-20200503043955-4280071bd745
 	github.com/prometheus/client_golang v1.12.2
-	github.com/shopspring/decimal v1.3.1
+	github.com/shopspring/decimal v1.6.0
 )
 
 require (

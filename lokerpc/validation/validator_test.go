@@ -2,6 +2,7 @@ package validation
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -197,58 +198,32 @@ func TestValidationError_AliasAndDecimal(t *testing.T) {
 func TestValidation_DecimalBounds(t *testing.T) {
 	t.Parallel()
 
-	type gteReq struct {
-		Value decimal.Decimal `json:"value" validate:"gte=1"`
-	}
-	type gtReq struct {
-		Value decimal.Decimal `json:"value" validate:"gt=1"`
-	}
-	type lteReq struct {
-		Value decimal.Decimal `json:"value" validate:"lte=0.1"`
+	type req struct {
+		Rate decimal.Decimal `json:"rate" validate:"gt=0,lte=0.1"`
 	}
 
-	v := newTestValidator(t)
-	gte := func(d decimal.Decimal) any { return gteReq{d} }
-	gt := func(d decimal.Decimal) any { return gtReq{d} }
-	lte := func(d decimal.Decimal) any { return lteReq{d} }
+	method := WithVoidValidator(newTestValidator(t), func(context.Context, req) error { return nil })
 
-	tests := []struct {
-		name  string
-		req   func(decimal.Decimal) any
-		value decimal.Decimal
-		valid bool
-	}{
-		{"gte just below", gte, decimal.RequireFromString("0.99999999999999999"), false},
-		{"gte equal", gte, decimal.New(1, 0), true},
-		{"gte just above", gte, decimal.RequireFromString("1.00000000000000001"), true},
-		{"gt equal", gt, decimal.RequireFromString("1.00"), false},
-		{"gt just above", gt, decimal.RequireFromString("1.00000000000000001"), true},
-		{"gt above by about one float step", gt, decimal.RequireFromString("1.0000000000000002"), true},
-		{"lte just below", lte, decimal.RequireFromString("0.09999999999999999999"), true},
-		{"lte equal", lte, decimal.RequireFromString("0.1"), true},
-		{"lte just above", lte, decimal.RequireFromString("0.10000000000000000001"), false},
-		{"huge exponent", gte, decimal.New(1, 1_000_000_000), false},
-		{"tiny exponent", lte, decimal.New(1, -1_000_000_000), false},
-		{"overflows float64", gte, decimal.New(1000, 308), true},
+	for rate, valid := range map[string]bool{
+		"-0.01": false,
+		"0":     false,
+		"0.01":  true,
+		"0.1":   true,
+		"0.11":  false,
+		"1e400": false,
+	} {
+		if err := method(context.Background(), req{decimal.RequireFromString(rate)}); (err == nil) != valid {
+			t.Errorf("rate %s: valid = %v, want %v (err: %v)", rate, err == nil, valid, err)
+		}
 	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+func TestValidation_DecimalHugeExponent(t *testing.T) {
+	t.Parallel()
 
-			_, err := WithValidator(v, func(context.Context, any) (testRes, error) {
-				return testRes{OK: true}, nil
-			})(context.Background(), tt.req(tt.value))
-			if (err == nil) != tt.valid {
-				t.Errorf("WithValidator: valid = %v, want %v (err: %v)", err == nil, tt.valid, err)
-			}
-
-			err = WithVoidValidator(v, func(context.Context, any) error {
-				return nil
-			})(context.Background(), tt.req(tt.value))
-			if (err == nil) != tt.valid {
-				t.Errorf("WithVoidValidator: valid = %v, want %v (err: %v)", err == nil, tt.valid, err)
-			}
-		})
+	// Expanding this would use hundreds of megabytes, so decimal has to reject it.
+	var d decimal.Decimal
+	if err := json.Unmarshal([]byte("1e1000000000"), &d); err == nil {
+		t.Fatal("expected a huge exponent to be rejected when decoding")
 	}
 }

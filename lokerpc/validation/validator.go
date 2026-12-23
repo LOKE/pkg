@@ -3,9 +3,7 @@ package validation
 import (
 	"context"
 	"fmt"
-	"math"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"github.com/LOKE/pkg/errors"
@@ -17,40 +15,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// maxDecimalExponent is the largest exponent, in either direction, that is
-// converted for validation. It covers the range of a float64.
-const maxDecimalExponent = 308
-
-// decimalToFloat converts d to the float64 that validation tags compare
-// against. Comparisons are exact for bounds of up to 15 significant digits.
-func decimalToFloat(d decimal.Decimal) float64 {
-	// Converting expands 10^exponent, so a tiny payload like 1e1000000000 could
-	// use hundreds of megabytes. NaN fails every bound.
-	if exp := d.Exponent(); exp > maxDecimalExponent || exp < -maxDecimalExponent {
-		return math.NaN()
-	}
-
-	f, exact := d.Float64()
-	if exact || math.IsInf(f, 0) {
-		return f
-	}
-
-	// Rounding can land d on a bound it is really above or below, such as
-	// 0.99999999999999999 becoming 1. If so, step back to the side d is on.
-	bound, err := decimal.NewFromString(strconv.FormatFloat(f, 'g', 15, 64))
-	if err != nil || bound.InexactFloat64() != f {
-		return f
-	}
-	switch d.Cmp(bound) {
-	case -1:
-		return math.Nextafter(f, math.Inf(-1))
-	case 1:
-		return math.Nextafter(f, math.Inf(1))
-	default:
-		return f
-	}
-}
-
 type Validator struct {
 	validate   *validator.Validate
 	translator ut.Translator
@@ -60,7 +24,7 @@ func NewValidator() (*Validator, error) {
 	validate := validator.New(validator.WithRequiredStructEnabled())
 	validate.RegisterCustomTypeFunc(func(field reflect.Value) interface{} {
 		if d, ok := field.Interface().(decimal.Decimal); ok {
-			return decimalToFloat(d)
+			return d.InexactFloat64()
 		}
 		return nil
 	}, decimal.Decimal{})
