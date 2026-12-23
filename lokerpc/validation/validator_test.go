@@ -218,6 +218,29 @@ func TestValidation_DecimalBounds(t *testing.T) {
 	}
 }
 
+// We leverage gte (greater than or equal to) and other helpers from go-playground/validator
+// These use the float type to run comparisons, whereas our RPC endpoints use the custom shopspring/decimal type.
+// As part of making these interoperable we run a lossy conversion from the arbitrary precesion decimal to float64.
+// These test cases define the limits on this precision.
+func TestValidation_DecimalRoundsOntoBound(t *testing.T) {
+	t.Parallel()
+
+	type req struct {
+		Value decimal.Decimal `json:"value" validate:"gte=1"`
+	}
+
+	method := WithVoidValidator(newTestValidator(t), func(context.Context, req) error { return nil })
+
+	for value, valid := range map[string]bool{
+		"0.99999999999999994": false, // 17 decimal places, rounds down
+		"0.99999999999999995": true,  // 17 decimal places, rounds up to 1
+	} {
+		if err := method(context.Background(), req{decimal.RequireFromString(value)}); (err == nil) != valid {
+			t.Errorf("value %s: valid = %v, want %v (err: %v)", value, err == nil, valid, err)
+		}
+	}
+}
+
 func TestValidation_DecimalHugeExponent(t *testing.T) {
 	t.Parallel()
 
