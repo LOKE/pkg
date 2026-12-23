@@ -1,4 +1,7 @@
-package validation
+// Package validator checks structs against their `validate` tags. It wraps
+// go-playground/validator with LOKE's error format, JSON field names and decimal
+// support.
+package validator
 
 import (
 	"context"
@@ -7,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/LOKE/pkg/errors"
-	"github.com/LOKE/pkg/lokerpc"
 	enlocale "github.com/go-playground/locales/en"
 	ut "github.com/go-playground/universal-translator"
 	"github.com/go-playground/validator/v10"
@@ -59,6 +61,15 @@ func (v *Validator) RegisterAlias(alias, tags string) {
 	v.validate.RegisterAlias(alias, tags)
 }
 
+// Struct checks s against its `validate` tags. Validation failures are returned
+// as a public invalid_argument error that wraps [validator.ValidationErrors].
+func (v *Validator) Struct(s any) error {
+	if err := v.validate.Struct(s); err != nil {
+		return v.translateError(err)
+	}
+	return nil
+}
+
 func (v *Validator) translateError(err error) error {
 	verrs, ok := errors.AsType[validator.ValidationErrors](err)
 	if !ok || v.translator == nil {
@@ -80,21 +91,23 @@ func (v *Validator) translateError(err error) error {
 	return errors.WrapWithPublicMessage(err, "invalid_argument", b.String())
 }
 
-func WithValidator[Req any, Res any](v *Validator, method lokerpc.StandardMethod[Req, Res]) lokerpc.StandardMethod[Req, Res] {
+// WithValidator wraps method so that it's only called with a valid request.
+func WithValidator[Req any, Res any](v *Validator, method func(context.Context, Req) (Res, error)) func(context.Context, Req) (Res, error) {
 	return func(ctx context.Context, r Req) (Res, error) {
-		if err := v.validate.Struct(r); err != nil {
+		if err := v.Struct(r); err != nil {
 			var res Res
-			return res, v.translateError(err)
+			return res, err
 		}
 
 		return method(ctx, r)
 	}
 }
 
-func WithVoidValidator[Req any](v *Validator, method lokerpc.VoidMethod[Req]) lokerpc.VoidMethod[Req] {
+// WithVoidValidator is [WithValidator] for methods that only return an error.
+func WithVoidValidator[Req any](v *Validator, method func(context.Context, Req) error) func(context.Context, Req) error {
 	return func(ctx context.Context, r Req) error {
-		if err := v.validate.Struct(r); err != nil {
-			return v.translateError(err)
+		if err := v.Struct(r); err != nil {
+			return err
 		}
 
 		return method(ctx, r)
